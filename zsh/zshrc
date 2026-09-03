@@ -95,12 +95,19 @@ fco() {
 
     local branch
     branch="$(awk '
-            /^heads\// {
-                tracked[$2]++
-                print $1
+            {
+                lines[NR] = $0
+                if ($1 ~ /^heads\//) tracked[$2]++
             }
-            /^remotes\// && !tracked[$1] || /^tags\// {
-                print $1
+            END {
+                for (i = 1; i <= NR; i++) {
+                    split(lines[i], f)
+                    if (f[1] ~ /^heads\// || f[1] ~ /^tags\//) {
+                        print f[1]
+                    } else if (f[1] ~ /^remotes\// && !tracked[f[1]]) {
+                        print f[1]
+                    }
+                }
             }
         ' << EOF | fzy ${=*:+--query "$*"}
 $refs
