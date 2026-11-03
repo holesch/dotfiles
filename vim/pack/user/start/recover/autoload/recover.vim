@@ -17,16 +17,20 @@ let s:is_linux = has("unix") && isdirectory('/proc')
 fu! s:Swapname() "{{{1
   " Use sil! so a failing redir (e.g. recursive redir call)
   " won't hurt. (https://github.com/chrisbra/Recover.vim/pull/8)
-  if exists('*execute')
-    let a=execute('swapname')
-  else
-    sil! redir => a |sil swapname|redir end
-  endif
-  if a[1:] == 'No swap file'
-    return ''
-  else
-    return a[1:]
-  endif
+  try
+    if exists('*execute') && exists('*trim')
+      let a=trim(execute('swapname'))
+    else
+      sil! redir => a |sil swapname|redir end
+    endif
+    if a[1:] == 'No swap file'
+      return ''
+    else
+      return a[0] ==# '\n' ? a[1:] : a
+    endif
+  catch /^Vim\%((\a\+)\)\=:E48:/
+    " Sandbox: no-op
+  endtry
 endfu
 fu! s:PIDName(pid) "{{{1
   " Return name of process for given pid
@@ -42,7 +46,21 @@ fu! s:PIDName(pid) "{{{1
   return ''
 endfu
 fu! s:AttentionMessage(swap_info, pname)
-  let statinfo = executable('stat') ? systemlist('stat --printf="%U\n%Y\n" '. a:swap_info['fname']) : []
+  let statinfo = []
+  if executable('stat')
+    try
+      if !has("bsd")
+        " linux / GNU
+        let statinfo = systemlist('stat --printf="%U\n%Y\n" '. a:swap_info['fname'])
+      else
+        " BSD
+        let statinfo = systemlist('stat -f "%Su\n%m\n" '. a:swap_info['fname'])
+      endif
+    " for some reason, it's not possible to read that file, see #74
+    catch /^Vim\%((\a\+)\)\=:E484:/
+      let statinfo=[]
+    endtry
+  endif
   let owner = get(statinfo, 0, '')
   let time  = get(statinfo, 1, '')
   return [ 'E325: ATTENTION',
@@ -362,7 +380,7 @@ fu! s:ModifySTL(enable) "{{{1
   endif
 endfu
 fu! s:SetSwapfile() "{{{1
-  if &l:swf && !empty(bufname(''))
+  if &l:swf && !empty(bufname('')) && empty(&l:buftype)
     " Reset swapfile to use .swp extension
     sil setl noswapfile swapfile
   endif
