@@ -285,6 +285,15 @@ if has('autocmd')
         " Open quickfix window, if the build failed
         autocmd QuickFixCmdPost make,grep if v:shell_error | botright copen
                     \ | else | botright cwindow | endif
+        " netrw >= v172 loses the alternate file when it opens a directory
+        " (s:NetrwEnew() runs enew! without keepalt), so vinegar's '-' can't
+        " put the cursor on the file you came from; restore the alternate
+        autocmd BufLeave * if &filetype !=# 'netrw'
+                    \ && !isdirectory(expand('<afile>'))
+                    \ | let g:netrw_keepalt_buf = bufnr() | endif
+        autocmd FileType netrw if bufnr('#') == -1
+                    \ && bufexists(get(g:, 'netrw_keepalt_buf', -1))
+                    \ | let @# = g:netrw_keepalt_buf | endif
         if isdirectory('.git') || filereadable('.vim-enable-mtags')
             autocmd VimEnter,BufWritePost * silent execute
                     \ "!queue-one -n mtags mtags >.mtags.log 2>&1 &" | redraw!
